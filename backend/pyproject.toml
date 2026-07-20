@@ -20,11 +20,36 @@ dev = [
     "import-linter>=2.1",
     "xenon>=0.9",
     "pre-commit>=4.0",
+    "httpx2>=2.7.0",
+]
+
+# 埋め込み推論の依存は「オプショナル」に隔離する（design.md §9.1・C2）。
+# 既定依存にも dev グループにも入れない。CI・pre-commit の通常 `uv sync` は torch を落とさず、
+# ruri_embedder は sentence_transformers を load() 内で遅延 import するため、
+# extra 未導入でもモジュールの import とテストは成立する。
+# 導入は手動で `uv sync --extra embedding`（CI では実行しない）。
+# flash-attn は入れない（GPU 用 optional 依存。CPU 運用ではビルド失敗の原因になる。design.md §2.1-4）。
+[project.optional-dependencies]
+embedding = [
+    "sentence-transformers>=3.0",
+    "transformers>=4.48.0",
+    "torch>=2.4",
 ]
 
 [tool.uv]
 # Application project (not a distributable library): do not build the project itself.
 package = false
+
+# torch は CPU ビルドを明示指定する（GPU 版は数 GB あり、本 feature には不要）。
+# explicit = true にすることで、このインデックスは下の [tool.uv.sources] で
+# 明示的に紐付けたパッケージ（torch）にしか使われない。
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
 
 [tool.ruff]
 line-length = 100
@@ -35,11 +60,48 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
-include = ["app", "tests"]
+include = ["app", "scripts", "tests"]
 pythonVersion = "3.13"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# 実モデル（cl-nagoya/ruri-v3-30m）を要する契約テストは既定で除外する（design.md §9.2）。
+# 手動実行は `uv run pytest -m requires_model`（embedding extra 導入環境）。
+addopts = "-m 'not requires_model'"
+# Gherkin タグ（@R-x / @backend）は pytest-bdd がマーカーへ変換するため、ここで登録して
+# PytestUnknownMarkWarning を防ぐ。原本は specs/0001-preference-recommendation/acceptance.feature。
+markers = [
+    "backend: @backend シナリオ（pytest-bdd で検証する受け入れシナリオ）",
+    "requires_model: 実モデルのダウンロード／ロードを要する契約テスト（CI 既定除外）",
+    "R-1: 好み入力1件に対して推薦一覧を返す",
+    "R-2: 推薦一覧は類似度の降順に並ぶ",
+    "R-3: 類似度が同値のときは識別子の昇順に並ぶ",
+    "R-4: 推薦一覧は全キャラクターを重複なく含む",
+    "R-5: 推薦項目は識別子・表示名・順位・類似度・種別を持つ",
+    "R-6: 順位は1から連番で振られる",
+    "R-7: 類似度はコサイン類似度の生値で返る",
+    "R-8: 空の好み入力を拒否する",
+    "R-9: 200文字を超える好み入力を推論前に拒否する",
+    "R-10: 1〜200文字の好み入力を受理する",
+    "R-11: 好み入力を正規化してから判定する",
+    "R-12: 文字種を理由に好み入力を拒否しない",
+    "R-13: 意味的に無関係な好み入力でも順位付きの一覧を返す",
+    "R-14: 推薦レスポンスに非公開データを含めない",
+    "R-15: 失敗メッセージとログに非公開データを含めない",
+    "R-16: 保存済み埋め込みのモデル識別子を検証する",
+    "R-17: 埋め込みの次元を類似度計算の前に検証する",
+    "R-18: キャラクター側の埋め込みを再計算しない",
+    "R-19: 埋め込みモデルのロードは起動時の1回のみ",
+    "R-20: プロフィール文が空のキャラクターを検出する",
+    "R-21: 埋め込みインデックスが0件なら失敗を返す",
+    "R-22: 埋め込みと台帳の識別子集合の一致を検証する",
+    "R-23: キャラクターの件数を検証する",
+    "R-24: ノルム0の埋め込みを0除算にせず検出する",
+    "R-25: 同一の好み入力は同一結果を返す",
+    "R-26: プロセス再起動をまたいでも同一結果を返す",
+    "R-27: 埋め込みモデルの初期化失敗時に内部情報を出さない",
+    "R-28: 推論がタイムアウト時間を超えたらタイムアウトとして失敗する",
+]
 
 # --- Clean Architecture enforcement (import-linter) ---
 # Run with: uv run lint-imports
