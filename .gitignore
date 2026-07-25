@@ -74,6 +74,9 @@ HANDOFF.md
 # 「キャラクターの生テキスト」と「計算済み埋め込みベクトル」は公開しない。
 # 公開するのは取得手順・ベクトル化/類似度計算のコードのみ。
 specs/character-data-*.md
+# キャラクター台帳（characters.json）と埋め込みインデックス（embedding_index.json）は
+# いずれも非公開データ。ディレクトリごと追跡対象外にし、.gitkeep 等の例外も置かない。
+backend/data/
 *.npy
 *.npz
 *.faiss
